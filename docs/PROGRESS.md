@@ -25,6 +25,6 @@
 - [x] Commit 6: Health check (`/health`) and error mapping
 - [x] Commit 7: Mobile-friendly Web UI at `/`
 - [x] Commit 8: `pytest` test suite and GitHub Actions CI
-- [ ] Commit 9: `systemd` service and install script
+- [x] Commit 9: `systemd` service and install script
 - [ ] Commit 10: Real deployment proof (`docs/proof.md`) and real screenshots
 - [ ] Commit 11: `README.md`, `docs/EXPLAIN.md`, and final verification checklist
