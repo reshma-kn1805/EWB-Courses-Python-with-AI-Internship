@@ -34,6 +34,23 @@ Class reps and event coordinators juggle dozens of messages, deadlines, venue no
 
 ---
 
+## Live demo
+
+- **URL:** https://lil-controls-sean-cycling.trycloudflare.com
+- **Date posted:** 2026-12-29 (Asia/Kolkata)
+- **Important notes:**
+  - This link is **temporary** — it uses a Cloudflare Quick Tunnel and changes whenever the tunnel restarts.
+  - Access **needs an emailed one-time code** (`cloudflared tunnel --allowed-mail`). Only explicitly allowed email addresses can sign in; unauthenticated requests cannot read or modify records (verified `302` redirect on `GET /` and `GET /records`, `401` on `POST`/`PUT`/`DELETE`). No allowed email addresses are stored in this repository.
+  - It **works only while my laptop is on** and both `crdesk.service` and `deploy/demo-link.sh` are running.
+
+To run your own protected demo tunnel locally (requires `cloudflared >= 2026.9.3`):
+
+```bash
+bash deploy/demo-link.sh your-email@example.com
+```
+
+---
+
 ## Architecture
 
 ```mermaid
