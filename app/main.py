@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from app.config import get_settings
 from app.database import init_db
 from app.logging_config import configure_logging
-from app.routers import records
+from app.routers import ai, records
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     application.include_router(records.router)
+    application.include_router(ai.router)
     return application
 
 
