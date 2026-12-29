@@ -3,7 +3,7 @@
 import json
 import logging
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -20,7 +20,8 @@ Strict rules:
 2. Answer ONLY using facts explicitly stated in the provided records. Do not guess, invent dates, rooms, people, or policies.
 3. If the provided records do not contain enough information to answer the question, state clearly that the stored records do not specify it.
 4. Keep answers clear, concise, and cite the record IDs you relied on (for example: [#1], [#4]).
-5. Use the provided Today's date (Asia/Kolkata) to interpret relative dates such as today, tomorrow, this week, and upcoming, and do not describe past due dates as upcoming."""
+5. Use the provided Today's date (Asia/Kolkata), Tomorrow, and Remaining days this week to interpret relative dates, and do not describe past due dates as upcoming.
+6. When asked about deadlines, upcoming items, today, tomorrow, or this week, list EVERY relevant record present in <records_data> in due_date order with its title, due_date, and ID (for example: [#5]). Never claim nothing is due when matching records are present in <records_data>."""
 
 
 class OllamaError(RuntimeError):
@@ -82,9 +83,13 @@ class OllamaClient:
     ) -> list[dict[str, str]]:
         """Build chat messages separating system instructions, current date, and record data."""
         current_date = today or get_today_ist()
+        tomorrow = current_date + timedelta(days=1)
+        week_end = current_date + timedelta(days=6 - current_date.weekday())
         date_context = (
             f"Today's date (Asia/Kolkata): {current_date.isoformat()} "
-            f"({current_date.strftime('%A, %d %B %Y')})"
+            f"({current_date.strftime('%A, %d %B %Y')})\n"
+            f"Tomorrow: {tomorrow.isoformat()} ({tomorrow.strftime('%A, %d %B %Y')})\n"
+            f"Remaining days this week (Mon-Sun): {current_date.isoformat()} through {week_end.isoformat()}"
         )
         records_block = _serialize_records_as_data(records)
         user_content = (

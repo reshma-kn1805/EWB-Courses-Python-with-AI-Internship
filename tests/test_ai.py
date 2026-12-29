@@ -192,6 +192,8 @@ def test_prompt_builder_includes_ist_date_and_treats_record_content_as_data() ->
     assert "Asia/Kolkata" in messages[0]["content"]
     assert messages[1]["role"] == "user"
     assert "Today's date (Asia/Kolkata): 2026-12-29 (Tuesday, 29 December 2026)" in messages[1]["content"]
+    assert "Tomorrow: 2026-12-30 (Wednesday, 30 December 2026)" in messages[1]["content"]
+    assert "Remaining days this week (Mon-Sun): 2026-12-29 through 2027-01-03" in messages[1]["content"]
     # Defensive escaping prevents breaking out of <records_data>
     assert messages[1]["content"].count("</records_data>") == 1
     assert "<\\/records_data>" in messages[1]["content"]
