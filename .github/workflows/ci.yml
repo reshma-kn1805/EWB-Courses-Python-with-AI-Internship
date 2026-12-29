@@ -33,6 +33,7 @@ jobs:
         run: |
           python -m compileall -q app tests
           if [ -f deploy/install.sh ]; then bash -n deploy/install.sh; fi
+          if [ -f deploy/demo-link.sh ]; then bash -n deploy/demo-link.sh; fi
 
       - name: Run pytest suite
         run: pytest -v
