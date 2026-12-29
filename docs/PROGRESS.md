@@ -20,9 +20,9 @@
 ## Next Steps
 - [x] Commit 2: Database (SQLAlchemy + SQLite + FTS5)
 - [x] Commit 3: CRUD endpoints and filters
-- [ ] Commit 4: AI endpoint (`/ai/ask` with Ollama)
-- [ ] Commit 5: Grounded FTS5 search and `/ai/history`
-- [ ] Commit 6: Health check (`/health`) and error mapping
+- [x] Commit 4: AI endpoint (`/ai/ask` with Ollama)
+- [x] Commit 5: Grounded FTS5 search and `/ai/history`
+- [x] Commit 6: Health check (`/health`) and error mapping
 - [ ] Commit 7: Mobile-friendly Web UI at `/`
 - [ ] Commit 8: `pytest` test suite and GitHub Actions CI
 - [ ] Commit 9: `systemd` service and install script

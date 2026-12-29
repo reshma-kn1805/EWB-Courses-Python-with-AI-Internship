@@ -3,7 +3,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,11 +12,7 @@ from app.database import get_db
 from app.models.ai_interaction import AIInteraction
 from app.models.record import Record, utc_now
 from app.schemas.ai import AskRequest, AskResponse, SourceRecordRef
-from app.services.ollama import (
-    OllamaClient,
-    OllamaTimeoutError,
-    OllamaUnavailableError,
-)
+from app.services.ollama import OllamaClient
 from app.services.search import NO_MATCH_ANSWER, search_records_fts
 
 logger = logging.getLogger(__name__)
@@ -53,11 +49,7 @@ def _parse_record_ids(record_ids_json: str) -> list[int]:
         return []
     if not isinstance(parsed, list):
         return []
-    result: list[int] = []
-    for item in parsed:
-        if isinstance(item, int):
-            result.append(item)
-    return result
+    return [item for item in parsed if isinstance(item, int)]
 
 
 @router.post("/ask", response_model=AskResponse)
@@ -79,18 +71,8 @@ async def ask_ai(
         answer = NO_MATCH_ANSWER
         grounded = False
     else:
-        try:
-            answer = await ollama.generate_answer(payload.question, matched_records)
-        except OllamaTimeoutError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                detail=str(exc),
-            ) from exc
-        except OllamaUnavailableError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=str(exc),
-            ) from exc
+        # OllamaTimeoutError -> 504 and OllamaUnavailableError -> 503 via app handlers.
+        answer = await ollama.generate_answer(payload.question, matched_records)
         grounded = True
 
     interaction = AIInteraction(

@@ -50,6 +50,19 @@ def _serialize_records_as_data(records: Sequence[Record]) -> str:
     return serialized.replace("</records_data>", "<\\/records_data>")
 
 
+def _model_name_matches(configured: str, installed: str) -> bool:
+    """Match Ollama model tags, treating missing tag as :latest."""
+    cfg = configured.strip().lower()
+    inst = installed.strip().lower()
+    if cfg == inst:
+        return True
+    if ":" not in cfg and inst == f"{cfg}:latest":
+        return True
+    if ":" not in inst and cfg == f"{inst}:latest":
+        return True
+    return False
+
+
 class OllamaClient:
     """Minimal HTTP client for Ollama's local REST API."""
 
@@ -122,3 +135,56 @@ class OllamaClient:
             logger.error("Ollama returned an empty answer payload")
             raise OllamaUnavailableError("Ollama returned an empty answer.")
         return answer
+
+    async def check_health(self, probe_timeout: float = 3.0) -> dict[str, Any]:
+        """Check Ollama reachability and whether the configured model is pulled."""
+        url = f"{self.base_url}/api/tags"
+        try:
+            async with httpx.AsyncClient(timeout=probe_timeout) as client:
+                response = await client.get(url)
+        except httpx.TimeoutException:
+            return {
+                "reachable": False,
+                "model_available": False,
+                "model": self.model,
+                "error": f"Ollama health probe timed out after {probe_timeout:.0f}s",
+            }
+        except httpx.RequestError as exc:
+            return {
+                "reachable": False,
+                "model_available": False,
+                "model": self.model,
+                "error": f"Ollama unreachable at {self.base_url}: {type(exc).__name__}",
+            }
+
+        if response.status_code != 200:
+            return {
+                "reachable": False,
+                "model_available": False,
+                "model": self.model,
+                "error": f"Ollama returned HTTP {response.status_code}",
+            }
+
+        try:
+            data = response.json()
+        except ValueError:
+            return {
+                "reachable": False,
+                "model_available": False,
+                "model": self.model,
+                "error": "Ollama returned invalid JSON on /api/tags",
+            }
+
+        models = data.get("models", [])
+        names = [
+            str(entry.get("name", ""))
+            for entry in models
+            if isinstance(entry, dict) and entry.get("name")
+        ]
+        found = any(_model_name_matches(self.model, name) for name in names)
+        return {
+            "reachable": True,
+            "model_available": found,
+            "model": self.model,
+            "error": None if found else f"Model '{self.model}' not pulled in Ollama",
+        }
