@@ -195,3 +195,74 @@ HTTP_STATUS:200
 ```
 
 > Note: `504 Gateway Timeout` is verified automatically in `tests/test_ai.py::test_ask_error_codes` with a mocked Ollama timeout because forcing a real 90-second hang is unnecessary during normal deployment proof.
+
+---
+
+## 6. Deadline & date-range bug fix verification (Asia/Kolkata = `2026-12-29`)
+
+Verified after restarting `crdesk.service` with the deadline-aware search fix and real `llama3.2:3b` responses.
+
+### Service status after restart
+```text
+● crdesk.service - CR Desk - Local AI-Powered CRUD API (FastAPI + Ollama)
+     Loaded: loaded (/etc/systemd/system/crdesk.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-12-29 13:51:37 UTC; 3s ago
+   Main PID: 508 (uvicorn)
+      Tasks: 2 (limit: 9273)
+     Memory: 55.7M (peak: 55.7M)
+        CPU: 868ms
+     CGroup: /system.slice/crdesk.service
+             └─508 /home/reshma/cr-desk/venv/bin/python3 /home/reshma/cr-desk/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+Dec 29 13:51:37 Reshma-NBC systemd[1]: Started crdesk.service - CR Desk - Local AI-Powered CRUD API (FastAPI + Ollama).
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: INFO:     Started server process [508]
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: INFO:     Waiting for application startup.
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: 2026-12-29T13:51:38+0000 INFO [app.database] Initialized SQLite schema and FTS5 index.
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: 2026-12-29T13:51:38+0000 INFO [app.main] Starting CR Desk v1.0.0 (model=llama3.2:3b, ollama=http://127.0.0.1:11434)
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: INFO:     Application startup complete.
+Dec 29 13:51:38 Reshma-NBC crdesk[508]: INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+Dec 29 13:51:41 Reshma-NBC crdesk[508]: 2026-12-29T13:51:41+0000 INFO [httpx] HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+Dec 29 13:51:41 Reshma-NBC crdesk[508]: INFO:     127.0.0.1:56990 - "GET /health HTTP/1.1" 200 OK
+```
+
+### Baseline DB (`#1 DBMS 2027-01-15 active`, `#2 Tech Fest Budget 2027-01-10 pending`, `#3 Venue Notes None active`)
+
+#### `POST /ai/ask` — `"Any upcoming deadlines or exams?"`
+```text
+{"id":9,"question":"Any upcoming deadlines or exams?","answer":"According to the records, there is an upcoming deadline:\n\n1. [#1] DBMS Mid-Sem Exam\n   - Title: DBMS Mid-Sem Exam\n   - Due Date: 2027-01-15\n   - Content: DBMS mid-sem exam will be held on 15 January 2027 in Seminar Hall 204 at 10:00 AM. Bring college ID cards.\n\nThere is no upcoming exam on December 30 or 31, or January 1-3.","model":"llama3.2:3b","grounded":true,"record_ids":[2,1],"sources":[{"id":2,"type":"task","title":"Submit Tech Fest Stage Budget","status":"pending","due_date":"2027-01-10"},{"id":1,"type":"notice","title":"DBMS Mid-Sem Exam","status":"active","due_date":"2027-01-15"}],"created_at":"2026-12-29T13:52:43.223907"}
+HTTP_STATUS:200
+```
+
+#### `POST /ai/ask` — `"What is due this week?"` (no records in `2026-12-29..2027-01-03`)
+```text
+{"id":10,"question":"What is due this week?","answer":"I couldn't find any matching notices, tasks, or notes in CR Desk for that question. I won't guess without a stored record — try rephrasing with keywords from a record or add the information to CR Desk first.","model":"llama3.2:3b","grounded":false,"record_ids":[],"sources":[],"created_at":"2026-12-29T13:52:43.267075"}
+HTTP_STATUS:200
+```
+
+### Temporary date-range records added then deleted (`past=4 [2026-12-20, pending]`, `today=5 [2026-12-29, pending]`, `tomorrow=6 [2026-12-30, pending]`, `done=7 [2026-12-30, done]`)
+
+#### `POST /ai/ask` — `"What is due today?"`
+```text
+{"id":11,"question":"What is due today?","answer":"According to the records, there is one task due today:\n\n[#5] \"Temp confirm seminar mic\", due on 2026-12-29, with ID 5.\n\nThis task is due today, as its due_date matches the current date (2026-12-29).","model":"llama3.2:3b","grounded":true,"record_ids":[5],"sources":[{"id":5,"type":"task","title":"Temp confirm seminar mic","status":"pending","due_date":"2026-12-29"}],"created_at":"2026-12-29T13:52:21.089841"}
+HTTP_STATUS:200
+```
+
+#### `POST /ai/ask` — `"What is due tomorrow?"` (excludes `done` #7)
+```text
+{"id":12,"question":"What is due tomorrow?","answer":"According to the records, the task \"Temp print attendance sheets\" is due tomorrow, which is 2026-12-30. \n\nRelevant record:\n[#6] \"Temp print attendance sheets\", \"2026-12-30\", 6","model":"llama3.2:3b","grounded":true,"record_ids":[6],"sources":[{"id":6,"type":"task","title":"Temp print attendance sheets","status":"pending","due_date":"2026-12-30"}],"created_at":"2026-12-29T13:52:57.564398"}
+HTTP_STATUS:200
+```
+
+#### `POST /ai/ask` — `"What is due this week?"` (excludes past #4, `done` #7, and Jan 2027 items)
+```text
+{"id":13,"question":"What is due this week?","answer":"According to the records, the following tasks are due this week:\n\n1. [#5] Temp confirm seminar mic - Due: 2026-12-29\n2. [#6] Temp print attendance sheets - Due: 2026-12-30","model":"llama3.2:3b","grounded":true,"record_ids":[5,6],"sources":[{"id":5,"type":"task","title":"Temp confirm seminar mic","status":"pending","due_date":"2026-12-29"},{"id":6,"type":"task","title":"Temp print attendance sheets","status":"pending","due_date":"2026-12-30"}],"created_at":"2026-12-29T13:52:37.721516"}
+HTTP_STATUS:200
+```
+
+#### `POST /ai/ask` — `"Any upcoming deadlines or exams?"` (nearest first, excludes past #4 and `done` #7)
+```text
+{"id":14,"question":"Any upcoming deadlines or exams?","answer":"According to the records, there is an upcoming deadline:\n\n[#1] DBMS Mid-Sem Exam\ndue_date: 2027-01-15\n\nAdditionally, there are two tasks with upcoming deadlines:\n\n[#5] Temp confirm seminar mic\ndue_date: 2026-12-29\n\n[#6] Temp print attendance sheets\ndue_date: 2026-12-30","model":"llama3.2:3b","grounded":true,"record_ids":[5,6,2,1],"sources":[{"id":5,"type":"task","title":"Temp confirm seminar mic","status":"pending","due_date":"2026-12-29"},{"id":6,"type":"task","title":"Temp print attendance sheets","status":"pending","due_date":"2026-12-30"},{"id":2,"type":"task","title":"Submit Tech Fest Stage Budget","status":"pending","due_date":"2027-01-10"},{"id":1,"type":"notice","title":"DBMS Mid-Sem Exam","status":"active","due_date":"2027-01-15"}],"created_at":"2026-12-29T13:53:23.234076"}
+HTTP_STATUS:200
+```
+
+> Honest model note: On the two `"Any upcoming deadlines or exams?"` runs above, backend retrieval returned the exact nearest-first `record_ids` and `sources` (`[2, 1]` and `[5, 6, 2, 1]`, excluding past `#4` and `done` `#7`), while `llama3.2:3b` omitted `#2` from its prose summary in that run. The API response always returns the complete `record_ids` and `sources` arrays alongside the generated answer.

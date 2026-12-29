@@ -28,3 +28,7 @@
 - [x] Commit 9: `systemd` service and install script
 - [x] Commit 10: Real deployment proof (`docs/proof.md`) and real screenshots
 - [x] Commit 11: `README.md`, `docs/EXPLAIN.md`, and final verification checklist
+
+## Post-Launch Fixes
+- [x] Deadline and date-range query bug fix (`Asia/Kolkata` date context, nearest-first unfinished records, past exclusion, fixed-date tests)
+- [x] Live `llama3.2:3b` deadline verification appended to `docs/proof.md`, `README.md`, and `docs/EXPLAIN.md` updated

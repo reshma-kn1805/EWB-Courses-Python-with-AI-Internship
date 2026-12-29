@@ -19,7 +19,7 @@ Class reps and event coordinators juggle dozens of messages, deadlines, venue no
 - **CRUD API on `/records`**: `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` with fields `id`, `type` (`notice`, `task`, `note`), `title`, `content`, `due_date`, `status`, `created_at`, `updated_at`.
 - **Filtering**: Combine query filters such as `/records?type=task&status=pending`, plus `limit` and `offset`.
 - **Local AI Q&A (`POST /ai/ask`)**: Uses your local Ollama Llama model (`llama3.2:3b` by default; configurable via `OLLAMA_MODEL`) and saves every question and answer to SQLite (`ai_history`).
-- **Grounded Answers with SQLite FTS5**: Turns natural-language questions (including punctuation) into safe quoted keywords, searches `records_fts` with BM25 ranking and Porter stemming, passes only matching records to the model, and returns the exact `record_ids` and `sources` used. If nothing matches, it refuses to guess.
+- **Grounded Answers with SQLite FTS5 + Deadline Awareness**: Turns natural-language questions (including punctuation) into safe quoted keywords for `records_fts` (BM25 + Porter stemming). For deadline/date questions (`deadlines`, `due dates`, `upcoming`, `today`, `tomorrow`, `this week`, `next week`), it selects unfinished records (`status` not `done`/`archived`) by `due_date` (nearest first) within the requested date range using `Asia/Kolkata` (Monday–Sunday weeks), excludes past dates from upcoming results, combines them with keyword matches, passes today's IST date to the model, and returns the exact `record_ids` and `sources` used. If nothing qualifies, it keeps the no-match reply instead of guessing.
 - **Prompt-Injection Defense**: Separates system instructions from record data using chat roles and JSON inside `<records_data>` tags, instructing the model to treat record content strictly as untrusted data.
 - **Q&A History (`GET /ai/history`)**: Lists past questions, answers, grounded status, and cited record IDs (safely handling deleted source records).
 - **Health Check (`GET /health`)**: Reports API, SQLite + FTS5 database, Ollama reachability, and configured model availability.
@@ -45,7 +45,7 @@ flowchart LR
     F --> H["/health Router"]
     R --> DB[("SQLite + SQLAlchemy")]
     DB --- FTS[("SQLite FTS5 (records_fts)")]
-    A --> S["Safe Keyword Search (FTS5)"]
+    A --> S["Safe Keyword + Due-Date Search (FTS5 + IST)"]
     S --> FTS
     A -->|"Matched records as JSON data"| O["Local Ollama (127.0.0.1:11434)"]
     O --> M["Llama Model (llama3.2:3b)"]
@@ -158,6 +158,14 @@ curl -i -X DELETE http://127.0.0.1:8000/records/2
 curl -s -X POST http://127.0.0.1:8000/ai/ask \
   -H "Content-Type: application/json" \
   -d '{"question":"When and where is the DBMS exam held, and what should students bring?"}' | jq
+
+curl -s -X POST http://127.0.0.1:8000/ai/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Any upcoming deadlines or exams?"}' | jq
+
+curl -s -X POST http://127.0.0.1:8000/ai/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"What is due this week?"}' | jq
 
 curl -s "http://127.0.0.1:8000/ai/history" | jq
 ```

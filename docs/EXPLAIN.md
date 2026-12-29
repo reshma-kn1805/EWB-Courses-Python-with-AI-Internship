@@ -28,12 +28,12 @@ This document explains what every file in **CR Desk** does, traces one question 
 - **`app/schemas/health.py`**: Pydantic model defining the structured `GET /health` response.
 
 ### `app/services/` (Core business logic)
-- **`app/services/search.py`**: Safely turns natural-language questions (even with weird punctuation or FTS5 keywords like `AND`/`OR`/`NOT`) into double-quoted alphanumeric keywords, queries `records_fts` using BM25 ranking, and returns matching `Record` rows.
-- **`app/services/ollama.py`**: Async HTTP client (via `httpx`) talking to local Ollama (`/api/chat` and `/api/tags`). Separates system instructions from record data, escapes closing `<records_data>` tags defensively, and raises clear `OllamaUnavailableError` (`503`) or `OllamaTimeoutError` (`504`) exceptions.
+- **`app/services/search.py`**: Safely turns natural-language questions (even with weird punctuation or FTS5 keywords like `AND`/`OR`/`NOT`) into double-quoted alphanumeric keywords for `records_fts` (BM25 ranking). Also detects deadline/date questions (`deadlines`, `due dates`, `upcoming`, `today`, `tomorrow`, `this week`, `next week`) using today's date in `Asia/Kolkata` (Monday–Sunday weeks), selects unfinished records (`status` not `done`/`archived`) inside the requested date range sorted nearest first, excludes past dates from upcoming results, and combines them safely with topic-keyword matches (returning `[]` when nothing qualifies).
+- **`app/services/ollama.py`**: Async HTTP client (via `httpx`) talking to local Ollama (`/api/chat` and `/api/tags`). Includes today's date (`Asia/Kolkata`) in the prompt context, separates system instructions from record data, escapes closing `<records_data>` tags defensively, and raises clear `OllamaUnavailableError` (`503`) or `OllamaTimeoutError` (`504`) exceptions.
 
 ### `app/routers/` (HTTP endpoints)
 - **`app/routers/records.py`**: Implements `GET /records` (with `type` and `status` filters), `GET /records/{id}`, `POST /records`, `PUT /records/{id}`, and `DELETE /records/{id}`.
-- **`app/routers/ai.py`**: Implements `POST /ai/ask` (FTS5 search → refuse if empty or call Ollama if matched → save to `ai_history`) and `GET /ai/history`.
+- **`app/routers/ai.py`**: Implements `POST /ai/ask` (resolves today's `Asia/Kolkata` date via overridable `get_today()`, runs FTS5 + due-date search → keeps the no-match reply if empty or calls Ollama with today's date if matched → saves to `ai_history`) and `GET /ai/history`.
 - **`app/routers/health.py`**: Implements `GET /health` checking the API, SQLite + FTS5 table, Ollama server reachability, and whether `OLLAMA_MODEL` is pulled.
 
 ### `app/static/` (Web UI)
@@ -44,7 +44,7 @@ This document explains what every file in **CR Desk** does, traces one question 
 ### `tests/`, `.github/`, `deploy/`, `docs/`
 - **`tests/conftest.py`**: Creates an isolated temporary SQLite database per test and replaces `OllamaClient` with `FakeOllamaClient` so tests are fast and never require Ollama.
 - **`tests/test_records.py`**: Tests CRUD lifecycle, default statuses, filters, `422` validation errors, and `404` missing records.
-- **`tests/test_search.py`**: Tests keyword sanitization, punctuation/operator safety, Porter stemming, and FTS5 sync on update/delete.
+- **`tests/test_search.py`**: Tests keyword sanitization, punctuation/operator safety, Porter stemming, FTS5 sync on update/delete, and fixed-date deadline/range filtering (`today`, `tomorrow`, `this week`, `next week`, `upcoming`, excluding past/`done`/`archived`).
 - **`tests/test_ai.py`**: Tests grounded answers, no-match refusal (without calling Ollama), history persistence, `503`/`504`/`422` errors, and prompt-injection tag escaping.
 - **`tests/test_health_and_ui.py`**: Tests `/health` (`ok`, missing model, unreachable Ollama), security headers, and confirms `app.js` contains no `innerHTML`.
 - **`.github/workflows/ci.yml`**: Runs on GitHub Actions for every push/PR to `main` — installs pinned packages, checks SQLite FTS5, checks syntax, and runs `pytest -v`.
@@ -62,11 +62,11 @@ Suppose you ask: **`"When and where is the DBMS exam?"`**
 1. **Browser / `curl`**: Sends `POST http://127.0.0.1:8000/ai/ask` with JSON `{"question": "When and where is the DBMS exam?"}`.
 2. **FastAPI + Pydantic (`app/routers/ai.py`, `app/schemas/ai.py`)**: Validates the body (`AskRequest`). Empty or whitespace-only questions stop immediately with `422`.
 3. **Safe Keyword Extraction (`app/services/search.py`)**: Extracts lowercase alphanumeric tokens (`["dbms", "exam"]`), removes stopwords (`when`, `and`, `where`, `is`, `the`) and FTS5 operators, and double-quotes each token into `"dbms" OR "exam"`.
-4. **SQLite FTS5 Search (`records_fts`)**: Runs a parameterized `MATCH` query ordered by `bm25(records_fts)` so the best-matching records come first. It finds record `#1` (`DBMS Mid-Sem Exam`).
+4. **Deadline / Date-Range + SQLite FTS5 Search (`records_fts`)**: First checks if the question asks about deadlines or dates (`today`, `tomorrow`, `this week`, `next week`, `upcoming`, `due`, `deadline`) using `Asia/Kolkata` date. If so, unfinished records in that date range are selected nearest-first (excluding past items) and combined with safe topic-keyword matches (without letting out-of-range or past records sneak in). Otherwise, it runs the parameterized FTS5 `MATCH` query ordered by `bm25(records_fts)`. For `"When and where is the DBMS exam?"`, it finds record `#1` (`DBMS Mid-Sem Exam`).
 5. **Grounding Decision**:
    - If **0 records matched**: skips Ollama completely, sets `grounded = False`, saves the honest refusal message to `ai_history`, and returns HTTP `200` with `record_ids: []`.
    - If **records matched**: continues to step 6.
-6. **Prompt Construction (`app/services/ollama.py`)**: Puts strict grounding rules in the `system` message and puts the matched record(s) as JSON inside `<records_data>...</records_data>` in the `user` message (escaping any `</records_data>` inside record text).
+6. **Prompt Construction (`app/services/ollama.py`)**: Puts strict grounding and relative-date rules in the `system` message, adds `Today's date (Asia/Kolkata): YYYY-MM-DD (...)` at the top of the `user` message, and puts the matched record(s) as JSON inside `<records_data>...</records_data>` (escaping any `</records_data>` inside record text).
 7. **Local Ollama Call**: Sends `POST http://127.0.0.1:11434/api/chat` with `model="llama3.2:3b"`, `stream=False`, `temperature=0.1`. Connection errors raise `OllamaUnavailableError` → **`503`**; timeouts raise `OllamaTimeoutError` → **`504`**.
 8. **Persistence (`ai_history`)**: Saves the question, answer, model name, `record_ids_json` (`"[1]"`), `matched_count`, `grounded=True`, and UTC timestamp into SQLite.
 9. **Response & Rendering**: Returns `AskResponse` JSON with `answer`, `record_ids: [1]`, and `sources: [{id: 1, title: "DBMS Mid-Sem Exam", ...}]`. The browser creates DOM nodes with `.textContent` and displays clickable `#1 · DBMS Mid-Sem Exam` chips alongside the updated Q&A History.
