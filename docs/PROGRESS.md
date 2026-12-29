@@ -18,7 +18,7 @@
 - [x] Commit 1: Project setup (`.gitignore`, `.env.example`, pinned `requirements.txt`, config, logging, folder layout)
 
 ## Next Steps
-- [ ] Commit 2: Database (SQLAlchemy + SQLite + FTS5)
+- [x] Commit 2: Database (SQLAlchemy + SQLite + FTS5)
 - [ ] Commit 3: CRUD endpoints and filters
 - [ ] Commit 4: AI endpoint (`/ai/ask` with Ollama)
 - [ ] Commit 5: Grounded FTS5 search and `/ai/history`

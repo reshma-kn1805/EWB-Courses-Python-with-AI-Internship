@@ -1,12 +1,13 @@
 """FastAPI application entry point for CR Desk."""
 
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI
 
 from app.config import get_settings
+from app.database import init_db
 from app.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -14,9 +15,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Configure logging on startup."""
+    """Configure logging and initialize the database on startup."""
     settings = get_settings()
     configure_logging(settings.log_level)
+    init_db()
     logger.info(
         "Starting %s v%s (model=%s, ollama=%s)",
         settings.app_name,
