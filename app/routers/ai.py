@@ -1,7 +1,8 @@
-"""AI Q&A endpoint with grounded SQLite FTS5 search and Q&A history."""
+"""AI Q&A endpoint with grounded SQLite FTS5 + due-date search and Q&A history."""
 
 import json
 import logging
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -13,7 +14,7 @@ from app.models.ai_interaction import AIInteraction
 from app.models.record import Record, utc_now
 from app.schemas.ai import AskRequest, AskResponse, SourceRecordRef
 from app.services.ollama import OllamaClient
-from app.services.search import NO_MATCH_ANSWER, search_records_fts
+from app.services.search import NO_MATCH_ANSWER, get_today_ist, search_records_fts
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,11 @@ def get_ollama_client(settings: Settings = Depends(get_settings)) -> OllamaClien
         model=settings.ollama_model,
         timeout_seconds=settings.ollama_timeout_seconds,
     )
+
+
+def get_today() -> date:
+    """Dependency returning today's date in Asia/Kolkata (overridable in tests)."""
+    return get_today_ist()
 
 
 def _to_source_refs(records: list[Record]) -> list[SourceRecordRef]:
@@ -58,12 +64,14 @@ async def ask_ai(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     ollama: OllamaClient = Depends(get_ollama_client),
+    today: date = Depends(get_today),
 ) -> AskResponse:
-    """Answer a question strictly grounded in FTS5-matched records, and save history."""
+    """Answer a question grounded in FTS5 and due-date matched records, and save history."""
     matched_records = search_records_fts(
         db,
         payload.question,
         limit=settings.fts_max_results,
+        today=today,
     )
     record_ids = [record.id for record in matched_records]
 
@@ -72,7 +80,7 @@ async def ask_ai(
         grounded = False
     else:
         # OllamaTimeoutError -> 504 and OllamaUnavailableError -> 503 via app handlers.
-        answer = await ollama.generate_answer(payload.question, matched_records)
+        answer = await ollama.generate_answer(payload.question, matched_records, today=today)
         grounded = True
 
     interaction = AIInteraction(

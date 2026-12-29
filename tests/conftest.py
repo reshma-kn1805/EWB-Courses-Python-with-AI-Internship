@@ -1,6 +1,7 @@
 """Shared pytest fixtures using an isolated SQLite DB and mocked Ollama client."""
 
 from collections.abc import Generator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ class FakeOllamaClient(OllamaClient):
     def __init__(self, model: str = "llama3.2:3b") -> None:
         super().__init__(base_url="http://127.0.0.1:11434", model=model, timeout_seconds=5.0)
         self.calls: list[tuple[str, list[int]]] = []
+        self.today_values: list[date | None] = []
         self.next_answer: str = "Mocked grounded answer [#1]."
         self.next_error: Exception | None = None
         self.health_result: dict[str, Any] = {
@@ -30,8 +32,14 @@ class FakeOllamaClient(OllamaClient):
             "error": None,
         }
 
-    async def generate_answer(self, question: str, records: list[Record]) -> str:  # type: ignore[override]
+    async def generate_answer(  # type: ignore[override]
+        self,
+        question: str,
+        records: list[Record],
+        today: date | None = None,
+    ) -> str:
         self.calls.append((question, [r.id for r in records]))
+        self.today_values.append(today)
         if self.next_error is not None:
             raise self.next_error
         return self.next_answer
