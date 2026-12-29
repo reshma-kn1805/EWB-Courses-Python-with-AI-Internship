@@ -19,7 +19,7 @@
 
 ## Next Steps
 - [x] Commit 2: Database (SQLAlchemy + SQLite + FTS5)
-- [ ] Commit 3: CRUD endpoints and filters
+- [x] Commit 3: CRUD endpoints and filters
 - [ ] Commit 4: AI endpoint (`/ai/ask` with Ollama)
 - [ ] Commit 5: Grounded FTS5 search and `/ai/history`
 - [ ] Commit 6: Health check (`/health`) and error mapping
