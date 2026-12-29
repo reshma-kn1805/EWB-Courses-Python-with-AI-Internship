@@ -27,4 +27,4 @@
 - [x] Commit 8: `pytest` test suite and GitHub Actions CI
 - [x] Commit 9: `systemd` service and install script
 - [x] Commit 10: Real deployment proof (`docs/proof.md`) and real screenshots
-- [ ] Commit 11: `README.md`, `docs/EXPLAIN.md`, and final verification checklist
+- [x] Commit 11: `README.md`, `docs/EXPLAIN.md`, and final verification checklist
