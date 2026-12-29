@@ -23,7 +23,7 @@
 - [x] Commit 4: AI endpoint (`/ai/ask` with Ollama)
 - [x] Commit 5: Grounded FTS5 search and `/ai/history`
 - [x] Commit 6: Health check (`/health`) and error mapping
-- [ ] Commit 7: Mobile-friendly Web UI at `/`
+- [x] Commit 7: Mobile-friendly Web UI at `/`
 - [ ] Commit 8: `pytest` test suite and GitHub Actions CI
 - [ ] Commit 9: `systemd` service and install script
 - [ ] Commit 10: Real deployment proof (`docs/proof.md`) and real screenshots

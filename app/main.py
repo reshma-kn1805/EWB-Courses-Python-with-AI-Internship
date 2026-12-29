@@ -3,9 +3,11 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
@@ -15,6 +17,8 @@ from app.routers import ai, health, records
 from app.services.ollama import OllamaTimeoutError, OllamaUnavailableError
 
 logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
@@ -64,6 +68,24 @@ def _register_exception_handlers(application: FastAPI) -> None:
         )
 
 
+def _register_security_headers(application: FastAPI) -> None:
+    """Attach safe security headers to responses."""
+
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path == "/" or request.url.path.startswith("/static"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+                "base-uri 'self'; frame-ancestors 'none'"
+            )
+        return response
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
@@ -78,9 +100,19 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     _register_exception_handlers(application)
+    _register_security_headers(application)
+
     application.include_router(health.router)
     application.include_router(records.router)
     application.include_router(ai.router)
+
+    application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @application.get("/", include_in_schema=False)
+    def serve_index() -> FileResponse:
+        """Serve the CR Desk single-page web interface."""
+        return FileResponse(STATIC_DIR / "index.html")
+
     return application
 
 

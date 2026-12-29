@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CR Desk — Local AI Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CR</div>
+        <div>
+          <h1>CR Desk</h1>
+          <p class="subtitle">Local AI assistant for notices, tasks &amp; notes — powered by Ollama</p>
+        </div>
+      </div>
+      <div id="health-pill" class="health-pill health-loading" role="status" aria-live="polite">
+        <span class="dot"></span>
+        <span id="health-text">Checking status…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel" aria-label="Records management">
+      <div class="card">
+        <div class="card-header">
+          <h2 id="form-heading">Add Record</h2>
+          <button type="button" id="cancel-edit-btn" class="btn btn-ghost hidden">Cancel edit</button>
+        </div>
+
+        <form id="record-form" novalidate>
+          <input type="hidden" id="record-id" value="">
+          <div class="form-grid">
+            <label class="field">
+              <span>Type</span>
+              <select id="record-type" required>
+                <option value="notice">Notice</option>
+                <option value="task" selected>Task</option>
+                <option value="note">Note</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Status</span>
+              <select id="record-status" required>
+                <option value="pending" selected>Pending</option>
+                <option value="in_progress">In Progress</option>
+                <option value="done">Done</option>
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Due date <small>(optional)</small></span>
+              <input type="date" id="record-due-date">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Title</span>
+            <input type="text" id="record-title" maxlength="200" placeholder="e.g. Submit Tech Fest budget sheet" required>
+          </label>
+
+          <label class="field">
+            <span>Content</span>
+            <textarea id="record-content" rows="3" maxlength="10000" placeholder="Details, room number, contact person, or checklist…" required></textarea>
+          </label>
+
+          <div id="record-feedback" class="feedback hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="save-record-btn" class="btn btn-primary">Save Record</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header wrap">
+          <h2>Stored Records <span id="record-count" class="count-badge">0</span></h2>
+          <div class="filters">
+            <select id="filter-type" aria-label="Filter by type">
+              <option value="">All types</option>
+              <option value="notice">Notices</option>
+              <option value="task">Tasks</option>
+              <option value="note">Notes</option>
+            </select>
+            <select id="filter-status" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress</option>
+              <option value="done">Done</option>
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+            </select>
+            <button type="button" id="refresh-records-btn" class="btn btn-ghost">Refresh</button>
+          </div>
+        </div>
+
+        <div id="records-list" class="records-list">
+          <p class="empty-state">Loading records…</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Local AI Q&A">
+      <div class="card">
+        <div class="card-header">
+          <h2>Ask CR Desk</h2>
+          <span class="local-tag">100% Local · No Cloud API</span>
+        </div>
+
+        <form id="ask-form" novalidate>
+          <label class="field">
+            <span>Question about your notices, tasks, or notes</span>
+            <textarea id="question-input" rows="3" maxlength="2000" placeholder="e.g. When is the DBMS exam and which room is it in?" required></textarea>
+          </label>
+
+          <div class="chip-row" aria-label="Example questions">
+            <button type="button" class="chip" data-q="What tasks are pending?">Pending tasks?</button>
+            <button type="button" class="chip" data-q="Any upcoming deadlines or exams?">Upcoming deadlines?</button>
+            <button type="button" class="chip" data-q="What is in the latest notice?">Latest notice?</button>
+          </div>
+
+          <div id="ask-feedback" class="feedback hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" id="ask-btn" class="btn btn-primary">Ask Local Llama</button>
+            <span id="ask-status" class="muted-text"></span>
+          </div>
+        </form>
+
+        <div id="latest-answer" class="answer-box hidden" aria-live="polite">
+          <div class="answer-meta">
+            <span id="latest-grounded-badge" class="pill"></span>
+            <span id="latest-model-badge" class="pill pill-neutral"></span>
+          </div>
+          <p id="latest-answer-text" class="answer-text"></p>
+          <div id="latest-sources" class="sources-row"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Q&amp;A History <span id="history-count" class="count-badge">0</span></h2>
+          <button type="button" id="refresh-history-btn" class="btn btn-ghost">Refresh</button>
+        </div>
+
+        <div id="history-list" class="history-list">
+          <p class="empty-state">No questions asked yet.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>CR Desk runs locally on <code>127.0.0.1</code> using FastAPI, SQLite FTS5, and Ollama.</span>
+    <a href="/docs" target="_blank" rel="noopener noreferrer">OpenAPI Docs</a>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
