@@ -29,6 +29,8 @@ This document explains what every file in **CR Desk** does, traces one question 
 
 ### `app/services/` (Core business logic)
 - **`app/services/search.py`**: Safely turns natural-language questions (even with weird punctuation or FTS5 keywords like `AND`/`OR`/`NOT`) into double-quoted alphanumeric keywords for `records_fts` (BM25 ranking). Also detects deadline/date questions (`deadlines`, `due dates`, `upcoming`, `today`, `tomorrow`, `this week`, `next week`) using today's date in `Asia/Kolkata` (Monday–Sunday weeks), selects unfinished records (`status` not `done`/`archived`) inside the requested date range sorted nearest first, excludes past dates from upcoming results, and combines them safely with topic-keyword matches (returning `[]` when nothing qualifies).
+- **`app/services/demo_guard.py`**: Used only when `DEMO_MODE=true`. Provides an `asyncio.Lock` (one AI call at a time) and a sliding-window global rate limiter (returning `429 Too Many Requests` with `Retry-After`).
+- **`app/demo_seed.py`**: Seeds fictional sample records into an isolated demo SQLite file (`demo_crdesk.db`) only when empty, and refuses to run against `crdesk.db`.
 - **`app/services/ollama.py`**: Async HTTP client (via `httpx`) talking to local Ollama (`/api/chat` and `/api/tags`). Includes today's date (`Asia/Kolkata`) in the prompt context, separates system instructions from record data, escapes closing `<records_data>` tags defensively, and raises clear `OllamaUnavailableError` (`503`) or `OllamaTimeoutError` (`504`) exceptions.
 
 ### `app/routers/` (HTTP endpoints)
@@ -46,6 +48,7 @@ This document explains what every file in **CR Desk** does, traces one question 
 - **`tests/test_records.py`**: Tests CRUD lifecycle, default statuses, filters, `422` validation errors, and `404` missing records.
 - **`tests/test_search.py`**: Tests keyword sanitization, punctuation/operator safety, Porter stemming, FTS5 sync on update/delete, and fixed-date deadline/range filtering (`today`, `tomorrow`, `this week`, `next week`, `upcoming`, excluding past/`done`/`archived`).
 - **`tests/test_ai.py`**: Tests grounded answers, no-match refusal (without calling Ollama), history persistence, `503`/`504`/`422` errors, and prompt-injection tag escaping.
+- **`tests/test_demo_mode.py`**: Tests `DEMO_MODE=true` (`403` on POST/PUT/PATCH/DELETE `/records`, `404` on `/ai/history`, demo UI flags, 300-char question limit, global rate limit `429`, single-flight concurrency lock `429`, and `crdesk.db` seeder safety guard).
 - **`tests/test_health_and_ui.py`**: Tests `/health` (`ok`, missing model, unreachable Ollama), security headers, and confirms `app.js` contains no `innerHTML`.
 - **`.github/workflows/ci.yml`**: Runs on GitHub Actions for every push/PR to `main` — installs pinned packages, checks SQLite FTS5, checks syntax, and runs `pytest -v`.
 - **`deploy/crdesk.service`**: `systemd` unit template that runs `uvicorn` from `venv` as a non-root user on `127.0.0.1:8000`, waits for/wants `ollama.service`, auto-restarts on crash (`Restart=always`, `RestartSec=3`), and logs to `journalctl`.

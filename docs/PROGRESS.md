@@ -33,3 +33,4 @@
 - [x] Deadline and date-range query bug fix (`Asia/Kolkata` date context, nearest-first unfinished records, past exclusion, fixed-date tests)
 - [x] Live `llama3.2:3b` deadline verification appended to `docs/proof.md`, `README.md`, and `docs/EXPLAIN.md` updated
 - [x] Live demo Quick Tunnel (`cloudflared 2026.12.2`, `--allowed-mail` enforced, `deploy/demo-link.sh` added, unauthenticated access verified blocked, URL added to `README.md` without storing email addresses)
+- [x] Read-only public demo mode (`DEMO_MODE=true` on `127.0.0.1:8001` with fictional `demo_crdesk.db`, `403` writes, `404` history, 300-char limit, single-flight lock + global rate limit, Quick Tunnel verified live with no OTP, `README.md` & `docs/EXPLAIN.md` updated)

@@ -36,17 +36,23 @@ Class reps and event coordinators juggle dozens of messages, deadlines, venue no
 
 ## Live demo
 
-- **URL:** https://lil-controls-sean-cycling.trycloudflare.com
-- **Date posted:** 2026-12-29 (Asia/Kolkata)
+- **URL:** https://ron-arrives-allowance-ref.trycloudflare.com
+- **Date posted:** 2026-12-30 (Asia/Kolkata)
+- **No email or OTP required:** Judges can open the link directly in a browser.
 - **Important notes:**
-  - This link is **temporary** — it uses a Cloudflare Quick Tunnel and changes whenever the tunnel restarts.
-  - Access **needs an emailed one-time code** (`cloudflared tunnel --allowed-mail`). Only explicitly allowed email addresses can sign in; unauthenticated requests cannot read or modify records (verified `302` redirect on `GET /` and `GET /records`, `401` on `POST`/`PUT`/`DELETE`). No allowed email addresses are stored in this repository.
-  - It **works only while my laptop is on** and both `crdesk.service` and `deploy/demo-link.sh` are running.
+  - This is a **temporary read-only demo** backed by an isolated database (`demo_crdesk.db`) containing **fictional sample records only** — my private database (`crdesk.db`) and port `8000` are never used or tunneled.
+  - All write requests (`POST`, `PUT`, `PATCH`, `DELETE` on `/records`) return **`403 Forbidden`**, `/ai/history` returns **`404 Not Found`** (not shown in the UI or OpenAPI schema), and `POST /ai/ask` enforces a **300-character limit**, **one AI request at a time**, and a **global rate limit** (`10` requests per `60s`, returning `429`).
+  - It uses a Cloudflare Quick Tunnel, so the URL changes whenever restarted, and it **works only while my laptop is on** with `deploy/demo-link.sh` and `ollama.service` running.
 
-To run your own protected demo tunnel locally (requires `cloudflared >= 2026.9.3`):
+![CR Desk Read-Only Demo UI](docs/screenshots/demo.png)
+
+### How to run full CRUD locally (private instance on port `8000`)
+Follow the [Setup](#setup-ubuntu-2404--wsl2) steps below with `DEMO_MODE=false` (the default) and open `http://127.0.0.1:8000/` (or install `crdesk.service` via `bash deploy/install.sh`). That gives you full `POST`/`PUT`/`DELETE` on `/records`, `GET /ai/history`, and a 2000-character question limit bound strictly to `127.0.0.1:8000`.
+
+To launch your own isolated read-only demo tunnel on port `8001` (stopping the script with `Ctrl+C` stops both the demo server and `cloudflared`):
 
 ```bash
-bash deploy/demo-link.sh your-email@example.com
+bash deploy/demo-link.sh
 ```
 
 ---

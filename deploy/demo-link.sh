@@ -105,7 +105,7 @@ fi
 echo "Demo server ready (demo_mode=true, port=${DEMO_PORT})."
 echo "Starting Cloudflare Quick Tunnel to ${TARGET_URL} (read-only demo, no OTP)..."
 
-cloudflared tunnel --no-autoupdate --url "${TARGET_URL}" >"${TUNNEL_LOG}" 2>&1 &
+GODEBUG=netdns=cgo cloudflared tunnel --no-autoupdate --edge-ip-version 4 --url "${TARGET_URL}" >"${TUNNEL_LOG}" 2>&1 &
 TUNNEL_PID=$!
 
 # Print tunnel logs live and highlight the generated trycloudflare URL.
