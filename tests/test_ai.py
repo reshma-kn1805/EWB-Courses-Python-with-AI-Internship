@@ -100,15 +100,17 @@ def test_ask_deadline_questions_with_fixed_date(
     assert body_up["record_ids"] == [budget["id"], exam["id"]]
     assert fake_ollama.today_values[-1] == FIXED_TODAY
 
-    # Nothing due this week (2026-12-29..2027-01-03) -> no-match reply, Ollama NOT called
+    # Nothing due this week (2026-12-29..2027-01-03) -> calls Llama with [], labelled not from your records
     calls_before = len(fake_ollama.calls)
+    fake_ollama.next_answer = "There are no matching items this week; remember to plan ahead."
     r_week_empty = client.post("/ai/ask", json={"question": "What is due this week?"})
     assert r_week_empty.status_code == 200
     body_week_empty = r_week_empty.json()
     assert body_week_empty["grounded"] is False
     assert body_week_empty["record_ids"] == []
-    assert "couldn't find" in body_week_empty["answer"].lower()
-    assert len(fake_ollama.calls) == calls_before
+    assert "not from your records" in body_week_empty["answer"].lower()
+    assert len(fake_ollama.calls) == calls_before + 1
+    assert fake_ollama.calls[-1] == ("What is due this week?", [])
 
     # Add a task due tomorrow (2026-12-30) -> matches tomorrow and this week
     tomorrow_task = client.post(
@@ -127,29 +129,38 @@ def test_ask_deadline_questions_with_fixed_date(
     assert r_week.json()["record_ids"] == [tomorrow_task["id"]]
     assert r_week.json()["grounded"] is True
 
-    # Today still has no match
+    # Today still has no matching records -> grounded=False, labelled not from your records
     r_today = client.post("/ai/ask", json={"question": "What is due today?"})
     assert r_today.status_code == 200
     assert r_today.json()["grounded"] is False
     assert r_today.json()["record_ids"] == []
+    assert "not from your records" in r_today.json()["answer"].lower()
 
 
-def test_ask_no_match_does_not_call_ollama(
+def test_ask_no_match_calls_ollama_and_labels_not_from_records(
     client: TestClient, fake_ollama: FakeOllamaClient
 ) -> None:
+    fake_ollama.next_answer = "There is currently no public bus route to Mars."
     resp = client.post("/ai/ask", json={"question": "What is the bus route to Mars?"})
     assert resp.status_code == 200
     body = resp.json()
     assert body["grounded"] is False
     assert body["record_ids"] == []
     assert body["sources"] == []
-    assert "couldn't find" in body["answer"].lower()
-    assert fake_ollama.calls == []
+    assert "not from your records" in body["answer"].lower()
+    assert "bus route to mars" in body["answer"].lower()
+    assert fake_ollama.calls == [("What is the bus route to Mars?", [])]
 
-    # Still saved in history
+    # Still saved in history with grounded=False
     hist = client.get("/ai/history").json()
     assert len(hist) == 1
     assert hist[0]["grounded"] is False
+    assert "not from your records" in hist[0]["answer"].lower()
+
+    # When Ollama is down and no records match, still return 503
+    fake_ollama.next_error = OllamaUnavailableError("Ollama service is unreachable.")
+    r503 = client.post("/ai/ask", json={"question": "Explain HTTP 503 briefly."})
+    assert r503.status_code == 503
 
 
 def test_ask_error_codes(client: TestClient, fake_ollama: FakeOllamaClient) -> None:
@@ -197,3 +208,12 @@ def test_prompt_builder_includes_ist_date_and_treats_record_content_as_data() ->
     # Defensive escaping prevents breaking out of <records_data>
     assert messages[1]["content"].count("</records_data>") == 1
     assert "<\\/records_data>" in messages[1]["content"]
+
+
+def test_prompt_builder_uses_general_prompt_when_no_records_match() -> None:
+    ollama = OllamaClient("http://127.0.0.1:11434", "llama3.2:3b")
+    messages = ollama.build_messages("What is FastAPI?", [], today=FIXED_TODAY)
+    assert messages[0]["role"] == "system"
+    assert "not from their records" in messages[0]["content"].lower()
+    assert "<records_data>" not in messages[1]["content"]
+    assert "Today's date (Asia/Kolkata): 2026-12-29" in messages[1]["content"]

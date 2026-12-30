@@ -1,59 +1,57 @@
 # CR Desk — Local AI-Powered CRUD API (FastAPI + Ollama + Systemd)
 
-**CR Desk** is a local AI assistant built for class representatives (CRs) and college event organisers. It stores notices, tasks, and notes in SQLite and answers natural-language questions about them using a local **Llama** model served through **Ollama** — with zero paid or cloud AI APIs.
+**Author:** K N Reshma
+
+CR Desk is a local AI assistant for class representatives and college event organisers. It stores notices, tasks, and notes in SQLite with SQLAlchemy and answers questions through a local Llama model served by Ollama — with zero paid or cloud AI APIs. The API runs as a non-root `systemd` service bound to `127.0.0.1:8000` with auto-restart and `journalctl` logging.
 
 ![CI](https://github.com/reshma-kn1805/EWB-Courses-Python-with-AI-Internship/actions/workflows/ci.yml/badge.svg)
 
 ---
 
-## Problem
+## Endpoints
 
-Class reps and event coordinators juggle dozens of messages, deadlines, venue notes, and exam notices scattered across chat groups. Scrolling back to check *"Which room is the DBMS exam in?"* or *"Which Tech Fest tasks are still pending?"* wastes time and causes missed updates. Sending private class schedules to cloud AI APIs also introduces cost, internet dependency, and privacy concerns.
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | Mobile-friendly web UI to manage records and ask questions |
+| `GET` | `/docs` | Interactive OpenAPI (Swagger) documentation |
+| `GET` | `/health` | Status of API, SQLite + FTS5 database, Ollama, and configured model |
+| `GET` | `/records` | List records (supports `?type=task&status=pending`, `limit`, `offset`) |
+| `GET` | `/records/{id}` | Fetch one record by ID (`404` if missing) |
+| `POST` | `/records` | Create a notice, task, or note (`201 Created`, `422` on invalid input) |
+| `PUT` | `/records/{id}` | Update a record (`404` if missing, `422` on invalid input) |
+| `DELETE` | `/records/{id}` | Delete a record (`204 No Content`, `404` if missing) |
+| `POST` | `/ai/ask` | Search matching records, call local Llama, save Q&A to `ai_history` (`503` if Ollama down, `504` on timeout) |
+| `GET` | `/ai/history` | List saved questions, answers, `grounded` flag, and cited record IDs |
 
-**CR Desk** solves this by running 100% locally on `127.0.0.1`: store structured records once, filter them anytime, and ask questions grounded strictly in your stored data.
-
----
-
-## Features
-
-- **CRUD API on `/records`**: `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` with fields `id`, `type` (`notice`, `task`, `note`), `title`, `content`, `due_date`, `status`, `created_at`, `updated_at`.
-- **Filtering**: Combine query filters such as `/records?type=task&status=pending`, plus `limit` and `offset`.
-- **Local AI Q&A (`POST /ai/ask`)**: Uses your local Ollama Llama model (`llama3.2:3b` by default; configurable via `OLLAMA_MODEL`) and saves every question and answer to SQLite (`ai_history`).
-- **Grounded Answers with SQLite FTS5 + Deadline Awareness**: Turns natural-language questions (including punctuation) into safe quoted keywords for `records_fts` (BM25 + Porter stemming). For deadline/date questions (`deadlines`, `due dates`, `upcoming`, `today`, `tomorrow`, `this week`, `next week`), it selects unfinished records (`status` not `done`/`archived`) by `due_date` (nearest first) within the requested date range using `Asia/Kolkata` (Monday–Sunday weeks), excludes past dates from upcoming results, combines them with keyword matches, passes today's IST date to the model, and returns the exact `record_ids` and `sources` used. If nothing qualifies, it keeps the no-match reply instead of guessing.
-- **Prompt-Injection Defense**: Separates system instructions from record data using chat roles and JSON inside `<records_data>` tags, instructing the model to treat record content strictly as untrusted data.
-- **Q&A History (`GET /ai/history`)**: Lists past questions, answers, grounded status, and cited record IDs (safely handling deleted source records).
-- **Health Check (`GET /health`)**: Reports API, SQLite + FTS5 database, Ollama reachability, and configured model availability.
-- **Clear HTTP Error Codes**:
-  - `404 Not Found` — missing record ID
-  - `422 Unprocessable Content` — invalid input or query parameter
-  - `503 Service Unavailable` — Ollama unreachable or configured model missing
-  - `504 Gateway Timeout` — Ollama response exceeded timeout
-- **Mobile-Friendly Web UI at `/`**: Add, edit, delete, filter records, ask questions, inspect cited sources (click a chip to scroll to that record), and browse Q&A history. All user text is rendered strictly via DOM `textContent` with a strict Content Security Policy (CSP).
-- **Systemd Service**: Non-root `deploy/crdesk.service` managed by `systemctl`, auto-restarting (`Restart=always`, `RestartSec=3`) and logging to `journalctl`.
-- **Automated Tests & CI**: `pytest` suite with Ollama mocked, plus GitHub Actions CI running on every push and pull request.
+> **How `/ai/ask` handles matches vs no matches:** Every question is sent to the local Llama model. When matching records exist, the answer is grounded strictly in those records (`grounded: true`) and lists the `record_ids` and `sources` used. When no records match, the model provides a general answer with `grounded: false` and the explicit label **"not from your records"**, so it is never presented as stored record data. Both types are saved to `ai_history`. *(In optional read-only `DEMO_MODE=true`, the demo instance keeps its no-match reply without calling Ollama.)*
 
 ---
 
-## Live demo
+## Model Used and Why
 
-- **URL:** https://ron-arrives-allowance-ref.trycloudflare.com
-- **Date posted:** 2026-12-30 (Asia/Kolkata)
-- **No email or OTP required:** Judges can open the link directly in a browser.
-- **Important notes:**
-  - This is a **temporary read-only demo** backed by an isolated database (`demo_crdesk.db`) containing **fictional sample records only** — my private database (`crdesk.db`) and port `8000` are never used or tunneled.
-  - All write requests (`POST`, `PUT`, `PATCH`, `DELETE` on `/records`) return **`403 Forbidden`**, `/ai/history` returns **`404 Not Found`** (not shown in the UI or OpenAPI schema), and `POST /ai/ask` enforces a **300-character limit**, **one AI request at a time**, and a **global rate limit** (`10` requests per `60s`, returning `429`).
-  - It uses a Cloudflare Quick Tunnel, so the URL changes whenever restarted, and it **works only while my laptop is on** with `deploy/demo-link.sh` and `ollama.service` running.
+- **Default model:** `llama3.2:3b` via local Ollama (`http://127.0.0.1:11434`).
+- **Why this model:** On this machine (Windows 11 + WSL2 Ubuntu 24.04 with `7.6 GiB` default RAM), `llama3.2:3b` (`2.0 GB`) loads cleanly using ~`3.0 GiB` total RAM (`0B` swap) and runs fast enough on CPU while following grounding and citation rules much more reliably than a 1B model. It runs 100% locally for privacy and zero API cost.
+- **Configurable:** Set `OLLAMA_MODEL=llama3.2:1b` in `.env` if deploying on a machine with under 8 GB RAM where `3b` is too slow or memory-constrained.
 
-![CR Desk Read-Only Demo UI](docs/screenshots/demo.png)
+---
 
-### How to run full CRUD locally (private instance on port `8000`)
-Follow the [Setup](#setup-ubuntu-2404--wsl2) steps below with `DEMO_MODE=false` (the default) and open `http://127.0.0.1:8000/` (or install `crdesk.service` via `bash deploy/install.sh`). That gives you full `POST`/`PUT`/`DELETE` on `/records`, `GET /ai/history`, and a 2000-character question limit bound strictly to `127.0.0.1:8000`.
+## One Real Problem We Faced & How We Solved It
 
-To launch your own isolated read-only demo tunnel on port `8001` (stopping the script with `Ctrl+C` stops both the demo server and `cloudflared`):
+**Problem:** Deadline questions ignored due dates. Because SQLite FTS5 only matched literal words in record titles and content, asking *"Any upcoming deadlines or exams?"* matched `"exam"` and completely missed a pending task (`due_date: 2027-01-10`) that was due sooner, while *"What is due this week?"* returned no records at all.
 
-```bash
-bash deploy/demo-link.sh
-```
+**Solution:** We updated `app/services/search.py` to detect deadline/date-range intent (`today`, `tomorrow`, `this week` Mon–Sun, `next week`, and general `deadline(s)`/`due`/`upcoming`) using `Asia/Kolkata` dates. It selects unfinished records (`status` not `done`/`archived`) inside the requested range sorted nearest-first, excludes past dates from upcoming results, strips temporal meta-words before combining topic-keyword matches, and passes today's IST date (plus tomorrow and week bounds) into the Ollama prompt. Fixed-date tests in `tests/test_search.py` and `tests/test_ai.py` prevent regressions.
+
+---
+
+## Key Features
+
+- **SQLite + SQLAlchemy + FTS5:** `records` and `ai_history` tables with `records_fts` virtual table and `INSERT`/`UPDATE`/`DELETE` triggers using Porter stemming and BM25 ranking.
+- **Safe Keyword Parsing:** Strips punctuation and FTS5 operators (`AND`, `OR`, `NOT`, `NEAR`), double-quoting alphanumeric tokens to prevent syntax errors and SQL injection.
+- **Prompt-Injection Defense:** Separates trusted rules into the `system` role and encodes matched records as JSON inside `<records_data>` tags (escaping closing tags defensively).
+- **Clear Error Codes:** `404` missing record, `422` validation error, `503` Ollama unreachable / model missing, `504` timeout.
+- **Security Hygiene:** Binds strictly to `127.0.0.1`, sets CSP / `X-Content-Type-Options: nosniff` / `X-Frame-Options: DENY`, and renders all user text via DOM `textContent` (no `innerHTML`).
+- **Systemd Deployment:** `deploy/crdesk.service` runs as a non-root user from `venv`, with `Restart=always`, `RestartSec=3`, `After=`/`Wants=ollama.service`, and `journalctl` logging.
+- **Automated Tests & CI:** `pytest` suite (Ollama mocked) and GitHub Actions CI running on every push and pull request.
 
 ---
 
@@ -70,7 +68,7 @@ flowchart LR
     DB --- FTS[("SQLite FTS5 (records_fts)")]
     A --> S["Safe Keyword + Due-Date Search (FTS5 + IST)"]
     S --> FTS
-    A -->|"Matched records as JSON data"| O["Local Ollama (127.0.0.1:11434)"]
+    A -->|"Matched records or general prompt + IST date"| O["Local Ollama (127.0.0.1:11434)"]
     O --> M["Llama Model (llama3.2:3b)"]
     A --> DB
     H --> DB
@@ -82,15 +80,9 @@ flowchart LR
 
 ## Screenshots
 
-Captured directly from the live running CR Desk service (`http://127.0.0.1:8000/`):
-
-### Desktop view
-![CR Desk Desktop UI](docs/screenshots/desktop.png)
-
-### Mobile single-column view (520px viewport)
-![CR Desk Mobile UI](docs/screenshots/mobile.png)
-
-*(Note: Full live `systemctl`, `kill -9` auto-restart, `journalctl`, and real `llama3.2:3b` API outputs are saved verbatim in [`docs/proof.md`](docs/proof.md).)*
+- UI captures saved during development live in `docs/screenshots/` (`desktop.png`, `mobile.png`, `demo.png`).
+- Course submission proof screenshots (Ollama, `/docs`, `/ai/ask` + `/ai/history`, `systemctl status`, `journalctl`) are saved in `screenshots/` and linked below once captured.
+- Verbatim live terminal outputs (`systemctl status`, `kill -9` auto-restart, `journalctl`, real `llama3.2:3b` responses) are in [`docs/proof.md`](docs/proof.md).
 
 ---
 
@@ -98,10 +90,9 @@ Captured directly from the live running CR Desk service (`http://127.0.0.1:8000/
 
 ### 1. Prerequisites
 - Ubuntu 24.04 LTS (native Linux or WSL2 with `[boot] systemd=true` in `/etc/wsl.conf`)
-- Python 3.12+ with `python3-venv` and `sqlite3` (with FTS5 enabled)
+- Python 3.12+ with `python3-venv` and `sqlite3` (FTS5 enabled)
 - Git and Ollama installed locally
 
-Verify systemd and FTS5:
 ```bash
 ps -p 1 -o comm=   # should print: systemd
 python3 -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('CREATE VIRTUAL TABLE t USING fts5(x)'); print('FTS5 OK')"
@@ -114,8 +105,6 @@ sudo systemctl enable --now ollama
 ollama pull llama3.2:3b
 ```
 
-> **RAM tip:** `OLLAMA_MODEL` defaults to `llama3.2:3b`. If your machine has under 8 GB RAM and `3b` feels slow or runs out of memory, pull `llama3.2:1b` instead and set `OLLAMA_MODEL=llama3.2:1b` in `.env`.
-
 ### 3. Clone and set up the Python environment
 ```bash
 git clone https://github.com/reshma-kn1805/EWB-Courses-Python-with-AI-Internship.git ~/cr-desk
@@ -126,36 +115,31 @@ python3 -m venv venv
 cp .env.example .env
 ```
 
-### 4. Run manually (development)
-```bash
-./venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-Open `http://127.0.0.1:8000/` in your browser (or `http://127.0.0.1:8000/docs` for interactive OpenAPI docs).
-
-### 5. Deploy with systemd (recommended)
-Run as your normal **non-root** user (the script prompts for `sudo` only to install and start the unit):
+### 4. Deploy with systemd (recommended)
+Run as your normal **non-root** user:
 ```bash
 bash deploy/install.sh
 sudo systemctl status crdesk.service
 sudo journalctl -u crdesk.service -n 50 --no-pager
 ```
 
-### 6. Run tests
+### 5. Run manually (development) or run tests
 ```bash
+./venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 ./venv/bin/pytest -v
 ```
+
+Open `http://127.0.0.1:8000/` for the web UI or `http://127.0.0.1:8000/docs` for Swagger UI.
 
 ---
 
 ## `curl` Examples
 
-### Health check
 ```bash
+# Health check
 curl -s http://127.0.0.1:8000/health | jq
-```
 
-### Create a notice and a task
-```bash
+# Create a notice and a task
 curl -s -X POST http://127.0.0.1:8000/records \
   -H "Content-Type: application/json" \
   -d '{"type":"notice","title":"DBMS Mid-Sem Exam","content":"Exam on 15 January 2027 in Seminar Hall 204 at 10:00 AM. Bring college ID cards.","due_date":"2027-01-15"}' | jq
@@ -163,33 +147,21 @@ curl -s -X POST http://127.0.0.1:8000/records \
 curl -s -X POST http://127.0.0.1:8000/records \
   -H "Content-Type: application/json" \
   -d '{"type":"task","title":"Submit Tech Fest Stage Budget","content":"Send lighting and mic budget sheet to Prof. Sharma before 4 PM.","due_date":"2027-01-10","status":"pending"}' | jq
-```
 
-### List, filter, update, and delete
-```bash
-curl -s "http://127.0.0.1:8000/records" | jq
+# List, filter, update, delete
 curl -s "http://127.0.0.1:8000/records?type=task&status=pending" | jq
 curl -s "http://127.0.0.1:8000/records/1" | jq
-curl -s -X PUT http://127.0.0.1:8000/records/2 \
-  -H "Content-Type: application/json" \
-  -d '{"status":"done"}' | jq
+curl -s -X PUT http://127.0.0.1:8000/records/2 -H "Content-Type: application/json" -d '{"status":"done"}' | jq
 curl -i -X DELETE http://127.0.0.1:8000/records/2
-```
 
-### Ask the local AI (grounded) and check history
-```bash
-curl -s -X POST http://127.0.0.1:8000/ai/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question":"When and where is the DBMS exam held, and what should students bring?"}' | jq
-
-curl -s -X POST http://127.0.0.1:8000/ai/ask \
-  -H "Content-Type: application/json" \
+# Ask local Llama (grounded match, deadline query, and general ungrounded query)
+curl -s -X POST http://127.0.0.1:8000/ai/ask -H "Content-Type: application/json" \
   -d '{"question":"Any upcoming deadlines or exams?"}' | jq
 
-curl -s -X POST http://127.0.0.1:8000/ai/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question":"What is due this week?"}' | jq
+curl -s -X POST http://127.0.0.1:8000/ai/ask -H "Content-Type: application/json" \
+  -d '{"question":"What is FastAPI in one sentence?"}' | jq
 
+# View Q&A history
 curl -s "http://127.0.0.1:8000/ai/history" | jq
 ```
 
@@ -201,17 +173,14 @@ curl -s "http://127.0.0.1:8000/ai/history" | jq
 | --- | --- | --- |
 | `POST /ai/ask` returns `503` | `ollama.service` is stopped or unreachable | Run `sudo systemctl start ollama` and check `curl http://127.0.0.1:11434/api/tags` |
 | `GET /health` says `model_status: "missing"` | Configured model not pulled yet | Run `ollama pull llama3.2:3b` (or match `OLLAMA_MODEL` in `.env`) |
-| `POST /ai/ask` returns `504` | CPU inference took longer than `OLLAMA_TIMEOUT_SECONDS` | Increase `OLLAMA_TIMEOUT_SECONDS` in `.env` or switch to `llama3.2:1b` |
-| Browser on Windows gets connection refused on WSL2 | WSL2 instance idled down after closing terminals | Keep an Ubuntu WSL terminal open, or run `wsl -d Ubuntu-24.04` |
+| `POST /ai/ask` returns `504` | CPU inference exceeded `OLLAMA_TIMEOUT_SECONDS` | Increase `OLLAMA_TIMEOUT_SECONDS` in `.env` or use `llama3.2:1b` |
+| Windows browser cannot reach `127.0.0.1:8000` | WSL2 idled down with no terminal open | Keep an Ubuntu WSL terminal open (`wsl -d Ubuntu-24.04`) |
 | `crdesk.service` fails to start | Bad `.env` or missing `venv` | Check `sudo journalctl -u crdesk.service -n 50 --no-pager` |
-| Want to confirm restart behavior | Testing crash recovery | Run `kill -9 $(systemctl show -p MainPID --value crdesk.service)`, wait 4 seconds, and run `systemctl status crdesk.service` |
+| Test crash recovery | Verifying `Restart=always` | `kill -9 $(systemctl show -p MainPID --value crdesk.service)`, wait 4s, check `systemctl status crdesk.service` |
 
 ---
 
-## Security & Configuration Notes
+## Documentation
 
-- Binds strictly to `127.0.0.1:8000` (not exposed to external networks).
-- Never commits `.env`, `venv/`, `__pycache__/`, or `*.db` files (ignored via `.gitignore`).
-- Treats stored record content as untrusted data inside `<records_data>` JSON blocks when calling Llama.
-- Renders all user-entered text in the web UI safely with DOM `textContent` (no `innerHTML`).
-- Documentation deep dive: see [`docs/EXPLAIN.md`](docs/EXPLAIN.md) for a plain-English walkthrough and 10 viva Q&As.
+- Plain-English file walkthrough & 10 viva Q&As: [`docs/EXPLAIN.md`](docs/EXPLAIN.md)
+- Verbatim live proof & restart logs: [`docs/proof.md`](docs/proof.md)

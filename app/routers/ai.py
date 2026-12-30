@@ -14,7 +14,7 @@ from app.models.ai_interaction import AIInteraction
 from app.models.record import Record, utc_now
 from app.schemas.ai import AskRequest, AskResponse, SourceRecordRef
 from app.services.demo_guard import DemoAIGuard, DemoRateLimitError
-from app.services.ollama import OllamaClient
+from app.services.ollama import NOT_FROM_RECORDS_PREFIX, OllamaClient
 from app.services.search import NO_MATCH_ANSWER, get_today_ist, search_records_fts
 
 logger = logging.getLogger(__name__)
@@ -76,8 +76,18 @@ async def _run_ask(
     record_ids = [record.id for record in matched_records]
 
     if not matched_records:
-        answer = NO_MATCH_ANSWER
-        grounded = False
+        if settings.demo_mode:
+            # Demo instance keeps its original no-match reply without calling Ollama.
+            answer = NO_MATCH_ANSWER
+            grounded = False
+        else:
+            # Always send questions to Llama; clearly label ungrounded general replies.
+            raw_answer = await ollama.generate_answer(payload.question, [], today=today)
+            if "not from your records" in raw_answer.lower():
+                answer = raw_answer
+            else:
+                answer = f"{NOT_FROM_RECORDS_PREFIX}{raw_answer}"
+            grounded = False
     else:
         # OllamaTimeoutError -> 504 and OllamaUnavailableError -> 503 via app handlers.
         answer = await ollama.generate_answer(payload.question, matched_records, today=today)

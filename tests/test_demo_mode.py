@@ -148,6 +148,14 @@ def test_demo_mode_blocks_writes_hides_history_and_serves_demo_ui(
             assert ask.json()["id"] == 0
             assert session.scalar(select(func.count(AIInteraction.id))) == 0
 
+            # Demo mode keeps its no-match refusal WITHOUT calling Ollama
+            calls_before = len(fake_ollama.calls)
+            nomatch = client.post("/ai/ask", json={"question": "What is the bus route to Mars?"})
+            assert nomatch.status_code == 200
+            assert nomatch.json()["grounded"] is False
+            assert "couldn't find" in nomatch.json()["answer"].lower()
+            assert len(fake_ollama.calls) == calls_before
+
             # Over-length question rejected with 422
             too_long = client.post("/ai/ask", json={"question": "x" * 301})
             assert too_long.status_code == 422

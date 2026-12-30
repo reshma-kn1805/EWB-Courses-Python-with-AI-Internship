@@ -23,6 +23,20 @@ Strict rules:
 5. Use the provided Today's date (Asia/Kolkata), Tomorrow, and Remaining days this week to interpret relative dates, and do not describe past due dates as upcoming.
 6. When asked about deadlines, upcoming items, today, tomorrow, or this week, list EVERY relevant record present in <records_data> in due_date order with its title, due_date, and ID (for example: [#5]). Never claim nothing is due when matching records are present in <records_data>."""
 
+GENERAL_SYSTEM_PROMPT = """You are CR Desk, a helpful local assistant running on Ollama.
+
+No matching notices, tasks, or notes were found in the user's stored records for this question.
+Strict rules:
+1. Provide a brief, helpful general-knowledge answer to the user's question.
+2. Do NOT claim the answer came from the user's stored records, and do NOT invent college-specific notices, room numbers, deadlines, passwords, or private details.
+3. Use Today's date (Asia/Kolkata) if the question mentions relative dates.
+4. Clearly note that this answer is general knowledge and not from their records."""
+
+NOT_FROM_RECORDS_PREFIX = (
+    "Note: This general answer is not from your records "
+    "(no matching notices, tasks, or notes were found in CR Desk).\n\n"
+)
+
 
 class OllamaError(RuntimeError):
     """Base error raised when calling the local Ollama server fails."""
@@ -91,6 +105,18 @@ class OllamaClient:
             f"Tomorrow: {tomorrow.isoformat()} ({tomorrow.strftime('%A, %d %B %Y')})\n"
             f"Remaining days this week (Mon-Sun): {current_date.isoformat()} through {week_end.isoformat()}"
         )
+
+        if not records:
+            user_content = (
+                f"{date_context}\n"
+                "No stored CR Desk records matched this question.\n\n"
+                f"Question: {question}"
+            )
+            return [
+                {"role": "system", "content": GENERAL_SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ]
+
         records_block = _serialize_records_as_data(records)
         user_content = (
             f"{date_context}\n"
@@ -109,7 +135,7 @@ class OllamaClient:
         records: Sequence[Record],
         today: date | None = None,
     ) -> str:
-        """Send a question and record context to local Ollama and return the answer."""
+        """Send a question (and matched records, if any) to local Ollama and return the answer."""
         url = f"{self.base_url}/api/chat"
         body = {
             "model": self.model,
