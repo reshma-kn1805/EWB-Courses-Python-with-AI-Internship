@@ -109,9 +109,10 @@ cloudflared tunnel --no-autoupdate --url "${TARGET_URL}" >"${TUNNEL_LOG}" 2>&1 &
 TUNNEL_PID=$!
 
 # Print tunnel logs live and highlight the generated trycloudflare URL.
+URL_PRINTED=0
 tail -f "${TUNNEL_LOG}" | while IFS= read -r line; do
   echo "${line}"
-  if [[ "${line}" =~ (https://[a-zA-Z0-9-]+\.trycloudflare\.com) ]]; then
+  if [[ "${URL_PRINTED}" -eq 0 ]] && [[ "${line}" =~ (https://[a-zA-Z0-9-]+\.trycloudflare\.com) ]] && [[ "${BASH_REMATCH[1]}" != "https://api.trycloudflare.com" ]]; then
     echo ""
     echo "================================================================"
     echo "READ-ONLY DEMO URL: ${BASH_REMATCH[1]}"
@@ -119,6 +120,7 @@ tail -f "${TUNNEL_LOG}" | while IFS= read -r line; do
     echo "Press Ctrl+C to stop both the tunnel and demo server."
     echo "================================================================"
     echo ""
+    URL_PRINTED=1
   fi
 done &
 TAIL_PID=$!
