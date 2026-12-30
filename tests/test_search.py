@@ -26,6 +26,8 @@ def test_extract_keywords_handles_punctuation_and_operators() -> None:
     assert extract_keywords("What... ???") == []
     assert extract_keywords("AND OR NOT NEAR") == []
     assert build_fts_query(["dbms", "exam"]) == '"dbms" OR "exam"'
+    # "one" stems to "on" under Porter, so it must be excluded as a stopword.
+    assert extract_keywords("What is FastAPI in one sentence?") == ["fastapi"]
 
 
 def test_detect_deadline_intent_ranges_with_fixed_date() -> None:
