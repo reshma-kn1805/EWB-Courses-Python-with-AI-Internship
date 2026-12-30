@@ -4,15 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CR Desk — Local AI Assistant</title>
+  <meta name="crdesk-demo-mode" content="__CRDESK_DEMO_MODE__">
+  <meta name="crdesk-max-question-length" content="__CRDESK_MAX_QUESTION_LEN__">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body>
+<body class="__CRDESK_BODY_CLASS__">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">CR</div>
         <div>
-          <h1>CR Desk</h1>
+          <h1>CR Desk <span class="demo-badge demo-only">Read-only demo</span></h1>
           <p class="subtitle">Local AI assistant for notices, tasks &amp; notes — powered by Ollama</p>
         </div>
       </div>
@@ -23,9 +25,13 @@
     </div>
   </header>
 
+  <div class="demo-banner demo-only-block" role="note">
+    <strong>Read-only demo</strong> — Showing fictional sample records only. Adding, editing, deleting, and Q&amp;A history are disabled. AI answers run live on a local Llama model (one request at a time, rate-limited).
+  </div>
+
   <main class="container">
     <section class="panel" aria-label="Records management">
-      <div class="card">
+      <div id="add-record-card" class="card write-only">
         <div class="card-header">
           <h2 id="form-heading">Add Record</h2>
           <button type="button" id="cancel-edit-btn" class="btn btn-ghost hidden">Cancel edit</button>
@@ -116,7 +122,7 @@
         <form id="ask-form" novalidate>
           <label class="field">
             <span>Question about your notices, tasks, or notes</span>
-            <textarea id="question-input" rows="3" maxlength="2000" placeholder="e.g. When is the DBMS exam and which room is it in?" required></textarea>
+            <textarea id="question-input" rows="3" maxlength="__CRDESK_MAX_QUESTION_LEN__" placeholder="e.g. When is the DBMS exam and which room is it in?" required></textarea>
           </label>
 
           <div class="chip-row" aria-label="Example questions">
@@ -129,6 +135,7 @@
 
           <div class="form-actions">
             <button type="submit" id="ask-btn" class="btn btn-primary">Ask Local Llama</button>
+            <span id="ask-limit-hint" class="muted-text"></span>
             <span id="ask-status" class="muted-text"></span>
           </div>
         </form>
@@ -143,7 +150,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div id="history-card" class="card write-only">
         <div class="card-header">
           <h2>Q&amp;A History <span id="history-count" class="count-badge">0</span></h2>
           <button type="button" id="refresh-history-btn" class="btn btn-ghost">Refresh</button>

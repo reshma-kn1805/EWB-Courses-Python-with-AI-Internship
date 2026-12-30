@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class HealthResponse(BaseModel):
-    """Health report covering API, SQLite database, Ollama, and model."""
+    """Health report covering API, SQLite database, Ollama, model, and mode."""
 
     status: Literal["ok", "degraded"]
     api: Literal["ok"]
@@ -14,4 +14,6 @@ class HealthResponse(BaseModel):
     ollama: Literal["ok", "unreachable"]
     model: str
     model_status: Literal["available", "missing", "unknown"]
+    demo_mode: bool = False
+    max_question_length: int = 2000
     details: dict[str, str] = Field(default_factory=dict)

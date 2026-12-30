@@ -1,4 +1,4 @@
-"""Health check endpoint reporting API, database, Ollama, and model status."""
+"""Health check endpoint reporting API, database, Ollama, model, and mode."""
 
 import logging
 
@@ -53,6 +53,7 @@ async def health_check(
         if db_status == "ok" and ollama_status == "ok" and model_status == "available"
         else "degraded"
     )
+    max_q_len = settings.demo_max_question_length if settings.demo_mode else 2000
     return HealthResponse(
         status=overall,  # type: ignore[arg-type]
         api="ok",
@@ -60,5 +61,7 @@ async def health_check(
         ollama=ollama_status,  # type: ignore[arg-type]
         model=settings.ollama_model,
         model_status=model_status,  # type: ignore[arg-type]
+        demo_mode=settings.demo_mode,
+        max_question_length=max_q_len,
         details=details,
     )

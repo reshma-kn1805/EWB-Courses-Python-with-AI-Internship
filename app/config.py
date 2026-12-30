@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     fts_max_results: int = Field(default=5, ge=1, le=20)
     log_level: str = Field(default="INFO")
 
+    # Read-only public demo mode (off by default for normal private instance).
+    demo_mode: bool = Field(default=False)
+    demo_max_question_length: int = Field(default=300, ge=20, le=2000)
+    demo_rate_limit_requests: int = Field(default=10, ge=1, le=1000)
+    demo_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+
 
 @lru_cache
 def get_settings() -> Settings:

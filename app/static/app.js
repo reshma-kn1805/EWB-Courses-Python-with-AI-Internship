@@ -3,6 +3,14 @@
 // All user-supplied text is rendered strictly via textContent / DOM nodes
 // to prevent XSS. Never interpolate record or question text into innerHTML.
 
+function getMetaContent(name, fallback) {
+  const el = document.querySelector(`meta[name="${name}"]`);
+  return el ? el.content : fallback;
+}
+
+let isDemoMode = getMetaContent("crdesk-demo-mode", "false") === "true";
+let maxQuestionLength = Number(getMetaContent("crdesk-max-question-length", "2000")) || 2000;
+
 const els = {
   healthPill: document.getElementById("health-pill"),
   healthText: document.getElementById("health-text"),
@@ -25,6 +33,7 @@ const els = {
   askForm: document.getElementById("ask-form"),
   questionInput: document.getElementById("question-input"),
   askBtn: document.getElementById("ask-btn"),
+  askLimitHint: document.getElementById("ask-limit-hint"),
   askStatus: document.getElementById("ask-status"),
   askFeedback: document.getElementById("ask-feedback"),
   latestAnswer: document.getElementById("latest-answer"),
@@ -38,6 +47,18 @@ const els = {
 };
 
 let recordsCache = [];
+
+function applyDemoModeUI(demoEnabled, maxLen) {
+  isDemoMode = Boolean(demoEnabled);
+  if (typeof maxLen === "number" && maxLen > 0) {
+    maxQuestionLength = maxLen;
+  }
+  document.body.classList.toggle("demo-mode", isDemoMode);
+  els.questionInput.maxLength = maxQuestionLength;
+  if (els.askLimitHint) {
+    els.askLimitHint.textContent = isDemoMode ? `Max ${maxQuestionLength} chars` : "";
+  }
+}
 
 function showFeedback(el, message, kind = "error") {
   el.textContent = message;
@@ -141,9 +162,12 @@ async function focusRecord(recordId) {
 async function loadHealth() {
   try {
     const health = await apiFetch("/health");
+    applyDemoModeUI(health.demo_mode, health.max_question_length);
     if (health.status === "ok") {
       els.healthPill.className = "health-pill health-ok";
-      els.healthText.textContent = `Ready · DB ok · ${health.model}`;
+      els.healthText.textContent = health.demo_mode
+        ? `Read-only demo · ${health.model}`
+        : `Ready · DB ok · ${health.model}`;
     } else {
       els.healthPill.className = "health-pill health-degraded";
       const parts = [];
@@ -165,7 +189,9 @@ function renderRecords(records) {
   if (records.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = "No records match the current filter. Add a notice, task, or note above.";
+    empty.textContent = isDemoMode
+      ? "No sample records match the current filter."
+      : "No records match the current filter. Add a notice, task, or note above.";
     els.recordsList.appendChild(empty);
     return;
   }
@@ -186,26 +212,28 @@ function renderRecords(records) {
       makePill(rec.status.replace("_", " "), rec.status === "done" ? "pill-ok" : "pill-neutral")
     );
 
-    const actions = document.createElement("div");
-    actions.className = "item-actions";
-
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "btn btn-ghost btn-sm";
-    editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", () => startEditRecord(rec));
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "btn btn-danger";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => handleDeleteRecord(rec));
-
-    actions.appendChild(editBtn);
-    actions.appendChild(delBtn);
-
     top.appendChild(badges);
-    top.appendChild(actions);
+
+    if (!isDemoMode) {
+      const actions = document.createElement("div");
+      actions.className = "item-actions write-only";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-ghost btn-sm";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => startEditRecord(rec));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-danger";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", () => handleDeleteRecord(rec));
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      top.appendChild(actions);
+    }
 
     const title = document.createElement("h3");
     title.className = "record-title";
@@ -262,6 +290,7 @@ function resetRecordForm() {
 }
 
 function startEditRecord(rec) {
+  if (isDemoMode) return;
   clearFeedback(els.recordFeedback);
   els.recordId.value = String(rec.id);
   els.formHeading.textContent = `Edit Record #${rec.id}`;
@@ -278,6 +307,7 @@ function startEditRecord(rec) {
 
 async function handleSaveRecord(event) {
   event.preventDefault();
+  if (isDemoMode) return;
   clearFeedback(els.recordFeedback);
 
   const payload = {
@@ -320,6 +350,7 @@ async function handleSaveRecord(event) {
 }
 
 async function handleDeleteRecord(rec) {
+  if (isDemoMode) return;
   if (!window.confirm(`Delete record #${rec.id} ("${rec.title}")?`)) return;
   clearFeedback(els.recordFeedback);
   try {
@@ -363,7 +394,9 @@ function renderHistory(items) {
 
     const badges = document.createElement("div");
     badges.className = "badges";
-    badges.appendChild(makePill(item.grounded ? "Grounded" : "No Match", item.grounded ? "pill-ok" : "pill-warn"));
+    badges.appendChild(
+      makePill(item.grounded ? "Grounded" : "No Match", item.grounded ? "pill-ok" : "pill-warn")
+    );
     badges.appendChild(makePill(item.model, "pill-neutral"));
 
     const time = document.createElement("span");
@@ -394,6 +427,7 @@ function renderHistory(items) {
 }
 
 async function loadHistory() {
+  if (isDemoMode) return;
   try {
     const items = await apiFetch("/ai/history?limit=25");
     renderHistory(items);
@@ -415,6 +449,10 @@ async function handleAsk(event) {
     showFeedback(els.askFeedback, "Please enter a question.");
     return;
   }
+  if (question.length > maxQuestionLength) {
+    showFeedback(els.askFeedback, `Question must be at most ${maxQuestionLength} characters.`);
+    return;
+  }
 
   const startedAt = Date.now();
   els.askBtn.disabled = true;
@@ -430,7 +468,9 @@ async function handleAsk(event) {
       body: JSON.stringify({ question }),
     });
     renderLatestAnswer(result);
-    await loadHistory();
+    if (!isDemoMode) {
+      await loadHistory();
+    }
     await loadHealth();
   } catch (err) {
     showFeedback(els.askFeedback, `${err.message}`);
@@ -455,7 +495,9 @@ els.filterType.addEventListener("change", loadRecords);
 els.filterStatus.addEventListener("change", loadRecords);
 els.refreshRecordsBtn.addEventListener("click", loadRecords);
 els.askForm.addEventListener("submit", handleAsk);
-els.refreshHistoryBtn.addEventListener("click", loadHistory);
+if (els.refreshHistoryBtn) {
+  els.refreshHistoryBtn.addEventListener("click", loadHistory);
+}
 
 for (const chip of document.querySelectorAll(".chip")) {
   chip.addEventListener("click", () => {
@@ -464,7 +506,10 @@ for (const chip of document.querySelectorAll(".chip")) {
   });
 }
 
+applyDemoModeUI(isDemoMode, maxQuestionLength);
 loadHealth();
 loadRecords();
-loadHistory();
+if (!isDemoMode) {
+  loadHistory();
+}
 setInterval(loadHealth, 30000);
