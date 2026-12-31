@@ -80,9 +80,27 @@ flowchart LR
 
 ## Screenshots
 
-- UI captures saved during development live in `docs/screenshots/` (`desktop.png`, `mobile.png`, `demo.png`).
-- Course submission proof screenshots (Ollama, `/docs`, `/ai/ask` + `/ai/history`, `systemctl status`, `journalctl`) are saved in `screenshots/` and linked below once captured.
-- Verbatim live terminal outputs (`systemctl status`, `kill -9` auto-restart, `journalctl`, real `llama3.2:3b` responses) are in [`docs/proof.md`](docs/proof.md).
+### 1. `ollama list` and a live reply from `llama3.2:3b`
+![Ollama list and model reply](screenshots/01-ollama.png)
+
+### 2. FastAPI `/docs` (all endpoints and a successful `200` request)
+![All endpoints on /docs](screenshots/02c-all-endpoints.png)
+![Successful GET /health response on /docs](screenshots/02-docs.png)
+![Records endpoints on /docs](screenshots/02b-docs-endpoints.png)
+
+### 3. `/ai/ask` response and the matching row in `/ai/history`
+![Question and answer from /ai/ask matching /ai/history](screenshots/03-ai-ask-history.png)
+
+### 4. `systemctl status` after a forced restart (`active (running)`, `enabled`, new PID)
+![systemd status showing active (running), enabled, and new PID after kill -9](screenshots/04-systemd-restart.png)
+
+### 5. `journalctl` logs showing crash recovery and live requests
+![journalctl logs showing auto-restart and HTTP requests](screenshots/05-journalctl.png)
+
+### Web UI captures
+- Desktop UI: [`docs/screenshots/desktop.png`](docs/screenshots/desktop.png)
+- Mobile UI (520px viewport): [`docs/screenshots/mobile.png`](docs/screenshots/mobile.png)
+- Verbatim live terminal outputs: [`docs/proof.md`](docs/proof.md)
 
 ---
 
