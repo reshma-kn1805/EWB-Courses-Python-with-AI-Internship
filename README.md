@@ -8,6 +8,16 @@ CR Desk is a local AI assistant for class representatives and college event orga
 
 ---
 
+## Live demo
+
+- **URL:** https://meaningful-more-pour-label.trycloudflare.com
+- **Date posted:** 2027-01-01 (Asia/Kolkata)
+- This is a **temporary read-only demo** (no login or OTP required) running on an isolated port `8001` with fictional sample records — write requests (`POST`, `PUT`, `PATCH`, `DELETE` on `/records`) return `403`, `/ai/history` returns `404`, and my private port `8000` app stays separate.
+- It **works only while my laptop is on** and `deploy/demo-link.sh` + `ollama.service` are running.
+- The [screenshots below](#screenshots) show the full app (add/edit/delete records, `/docs`, `/ai/history`, `systemd`, and `journalctl`).
+
+---
+
 ## Endpoints
 
 | Method | Path | Purpose |
